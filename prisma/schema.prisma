@@ -1,0 +1,119 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships     Member[]
+  expensesPaid    Expense[]      @relation("PaidBy")
+  expenseSplits   ExpenseSplit[]
+  settlementsFrom Settlement[]   @relation("SettlementFrom")
+  settlementsTo   Settlement[]   @relation("SettlementTo")
+}
+
+model Group {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  inviteCode  String   @unique @default(cuid())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members    Member[]
+  expenses   Expense[]
+  receipts   ReceiptScan[]
+}
+
+model Member {
+  id        String   @id @default(cuid())
+  role      String   @default("member")
+  joinedAt  DateTime @default(now())
+  userId    String
+  groupId   String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+  @@index([groupId])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  amount      Decimal  @db.Decimal(12, 2)
+  currency    String   @default("USD")
+  date        DateTime @default(now())
+  splitType   String   @default("equal")
+  settled     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  groupId   String
+  paidById  String
+  receiptId String?  @unique
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidBy    User     @relation("PaidBy", fields: [paidById], references: [id])
+  receipt   ReceiptScan? @relation(fields: [receiptId], references: [id])
+  splits    ExpenseSplit[]
+  settlements Settlement[]
+
+  @@index([groupId])
+}
+
+model ExpenseSplit {
+  id        String  @id @default(cuid())
+  amount    Decimal @db.Decimal(12, 2)
+  expenseId String
+  userId    String
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([expenseId, userId])
+}
+
+model ReceiptScan {
+  id        String   @id @default(cuid())
+  imageUrl  String
+  status    String   @default("pending")
+  rawData   Json?
+  error     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  groupId String
+  group   Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  expense Expense?
+}
+
+model Settlement {
+  id              String   @id @default(cuid())
+  amount          Decimal  @db.Decimal(12, 2)
+  currency        String   @default("USD")
+  status          String   @default("pending")
+  stripeSessionId String?  @unique
+  stripePaymentId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  expenseId  String?
+  fromUserId String
+  toUserId   String
+  expense    Expense? @relation(fields: [expenseId], references: [id])
+  fromUser   User     @relation("SettlementFrom", fields: [fromUserId], references: [id])
+  toUser     User     @relation("SettlementTo", fields: [toUserId], references: [id])
+
+  @@index([fromUserId])
+  @@index([toUserId])
+}
